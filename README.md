@@ -130,6 +130,43 @@ Open GitHub Copilot Chat and try a prompt like `List ADO projects`. The first ti
 
 See the [getting started documentation](./docs/GETTINGSTARTED.md) to use our MCP Server with other tools such as Visual Studio 2022, Claude Code, and Cursor.
 
+### Azure DevOps Server (On-Premises)
+
+You can run this server against Azure DevOps Server by passing a full server URL and using local authentication.
+
+Example (`PAT`):
+
+```json
+{
+  "servers": {
+    "ado_onprem": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@azure-devops/mcp",
+        "--server-url",
+        "https://ado.contoso.local/tfs/DefaultCollection",
+        "--authentication",
+        "pat"
+      ],
+      "env": {
+        "ADO_MCP_AUTH_TOKEN": "your-pat"
+      }
+    }
+  }
+}
+```
+
+Supported auth modes now include:
+
+- `interactive`, `azcli`, `env` (AAD/OAuth flows)
+- `pat` (PAT from `ADO_MCP_AUTH_TOKEN`)
+- `basic` (`ADO_MCP_USERNAME` + `ADO_MCP_PASSWORD`)
+- `envvar` (auto-detects bearer token vs basic/PAT value in `ADO_MCP_AUTH_TOKEN`)
+
+Note: Identity search APIs are not available in all on-prem deployments. In those cases, use identity IDs directly where tools accept user filters.
+
 ## 🌏 Using Domains
 
 Azure DevOps exposes a large surface area. As a result, our Azure DevOps MCP Server includes many tools. To keep the toolset manageable, avoid confusing the model, and respect client limits on loaded tools, use Domains to load only the areas you need. Domains are named groups of related tools (for example: core, work, work-items, repositories, wiki). Add the `-d` argument and the domain names to the server args in your `mcp.json` to list the domains to enable.

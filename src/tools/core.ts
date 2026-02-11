@@ -92,7 +92,7 @@ function configureCoreTools(server: McpServer, tokenProvider: () => Promise<stri
 
   server.tool(
     CORE_TOOLS.get_identity_ids,
-    "Retrieve Azure DevOps identity IDs for a provided search filter.",
+    "Retrieve Azure DevOps identity IDs for a provided search filter. Note: identity search may be unavailable on some Azure DevOps Server (on-prem) deployments.",
     {
       searchFilter: z.string().describe("Search filter (unique name, display name, email) to retrieve identity IDs for."),
     },

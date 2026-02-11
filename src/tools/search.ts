@@ -5,8 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebApi } from "azure-devops-node-api";
 import { IGitApi } from "azure-devops-node-api/GitApi.js";
 import { z } from "zod";
-import { apiVersion } from "../utils.js";
-import { orgName } from "../index.js";
+import { apiVersion, extractOrganizationFromServerUrl, isHostedAzureDevOpsUrl, normalizeServerUrl, toAuthorizationHeader } from "../utils.js";
 import { VersionControlRecursionType } from "azure-devops-node-api/interfaces/GitInterfaces.js";
 import { GitItem } from "azure-devops-node-api/interfaces/GitInterfaces.js";
 
@@ -15,6 +14,20 @@ const SEARCH_TOOLS = {
   search_wiki: "search_wiki",
   search_workitem: "search_workitem",
 };
+
+function getSearchApiBaseUrl(serverUrl: string): string {
+  const normalizedServerUrl = normalizeServerUrl(serverUrl);
+  if (!isHostedAzureDevOpsUrl(normalizedServerUrl)) {
+    return normalizedServerUrl;
+  }
+
+  const orgName = extractOrganizationFromServerUrl(normalizedServerUrl);
+  if (!orgName) {
+    return normalizedServerUrl;
+  }
+
+  return `https://almsearch.dev.azure.com/${orgName}`;
+}
 
 function configureSearchTools(server: McpServer, tokenProvider: () => Promise<string>, connectionProvider: () => Promise<WebApi>, userAgentProvider: () => string) {
   server.tool(
@@ -31,9 +44,10 @@ function configureSearchTools(server: McpServer, tokenProvider: () => Promise<st
       top: z.number().default(5).describe("Maximum number of results to return"),
     },
     async ({ searchText, project, repository, path, branch, includeFacets, skip, top }) => {
-      const accessToken = await tokenProvider();
+      const tokenOrHeader = await tokenProvider();
       const connection = await connectionProvider();
-      const url = `https://almsearch.dev.azure.com/${orgName}/_apis/search/codesearchresults?api-version=${apiVersion}`;
+      const searchBaseUrl = getSearchApiBaseUrl(connection.serverUrl);
+      const url = `${searchBaseUrl}/_apis/search/codesearchresults?api-version=${apiVersion}`;
 
       const requestBody: Record<string, unknown> = {
         searchText,
@@ -56,7 +70,7 @@ function configureSearchTools(server: McpServer, tokenProvider: () => Promise<st
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${accessToken}`,
+          "Authorization": toAuthorizationHeader(tokenOrHeader),
           "User-Agent": userAgentProvider(),
         },
         body: JSON.stringify(requestBody),
@@ -90,8 +104,10 @@ function configureSearchTools(server: McpServer, tokenProvider: () => Promise<st
       top: z.number().default(10).describe("Maximum number of results to return"),
     },
     async ({ searchText, project, wiki, includeFacets, skip, top }) => {
-      const accessToken = await tokenProvider();
-      const url = `https://almsearch.dev.azure.com/${orgName}/_apis/search/wikisearchresults?api-version=${apiVersion}`;
+      const tokenOrHeader = await tokenProvider();
+      const connection = await connectionProvider();
+      const searchBaseUrl = getSearchApiBaseUrl(connection.serverUrl);
+      const url = `${searchBaseUrl}/_apis/search/wikisearchresults?api-version=${apiVersion}`;
 
       const requestBody: Record<string, unknown> = {
         searchText,
@@ -112,7 +128,7 @@ function configureSearchTools(server: McpServer, tokenProvider: () => Promise<st
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${accessToken}`,
+          "Authorization": toAuthorizationHeader(tokenOrHeader),
           "User-Agent": userAgentProvider(),
         },
         body: JSON.stringify(requestBody),
@@ -144,8 +160,10 @@ function configureSearchTools(server: McpServer, tokenProvider: () => Promise<st
       top: z.number().default(10).describe("Number of results to return"),
     },
     async ({ searchText, project, areaPath, workItemType, state, assignedTo, includeFacets, skip, top }) => {
-      const accessToken = await tokenProvider();
-      const url = `https://almsearch.dev.azure.com/${orgName}/_apis/search/workitemsearchresults?api-version=${apiVersion}`;
+      const tokenOrHeader = await tokenProvider();
+      const connection = await connectionProvider();
+      const searchBaseUrl = getSearchApiBaseUrl(connection.serverUrl);
+      const url = `${searchBaseUrl}/_apis/search/workitemsearchresults?api-version=${apiVersion}`;
 
       const requestBody: Record<string, unknown> = {
         searchText,
@@ -169,7 +187,7 @@ function configureSearchTools(server: McpServer, tokenProvider: () => Promise<st
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${accessToken}`,
+          "Authorization": toAuthorizationHeader(tokenOrHeader),
           "User-Agent": userAgentProvider(),
         },
         body: JSON.stringify(requestBody),

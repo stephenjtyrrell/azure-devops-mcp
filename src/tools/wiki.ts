@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebApi } from "azure-devops-node-api";
 import { z } from "zod";
 import { WikiPagesBatchRequest } from "azure-devops-node-api/interfaces/WikiInterfaces.js";
-import { apiVersion } from "../utils.js";
+import { apiVersion, normalizeServerUrl, toAuthorizationHeader } from "../utils.js";
 
 const WIKI_TOOLS = {
   list_wikis: "wiki_list_wikis",
@@ -134,14 +134,14 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
     async ({ wikiIdentifier, project, path, recursionLevel }) => {
       try {
         const connection = await connectionProvider();
-        const accessToken = await tokenProvider();
+        const tokenOrHeader = await tokenProvider();
 
         // Normalize the path
         const normalizedPath = path.startsWith("/") ? path : `/${path}`;
         //const encodedPath = encodeURIComponent(normalizedPath);
 
         // Build the URL for the wiki page API
-        const baseUrl = connection.serverUrl.replace(/\/$/, "");
+        const baseUrl = normalizeServerUrl(connection.serverUrl);
         const params = new URLSearchParams({
           "path": normalizedPath,
           "api-version": apiVersion,
@@ -155,7 +155,7 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
 
         const response = await fetch(url, {
           headers: {
-            "Authorization": `Bearer ${accessToken}`,
+            "Authorization": toAuthorizationHeader(tokenOrHeader),
             "User-Agent": userAgentProvider(),
           },
         });
@@ -230,12 +230,12 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
 
           if (parsed.pageId) {
             try {
-              const accessToken = await tokenProvider();
-              const baseUrl = connection.serverUrl.replace(/\/$/, "");
+              const tokenOrHeader = await tokenProvider();
+              const baseUrl = normalizeServerUrl(connection.serverUrl);
               const restUrl = `${baseUrl}/${resolvedProject}/_apis/wiki/wikis/${resolvedWiki}/pages/${parsed.pageId}?includeContent=true&api-version=7.1`;
               const resp = await fetch(restUrl, {
                 headers: {
-                  "Authorization": `Bearer ${accessToken}`,
+                  "Authorization": toAuthorizationHeader(tokenOrHeader),
                   "User-Agent": userAgentProvider(),
                 },
               });
@@ -293,14 +293,14 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
     async ({ wikiIdentifier, path, content, project, etag, branch = "wikiMaster" }) => {
       try {
         const connection = await connectionProvider();
-        const accessToken = await tokenProvider();
+        const tokenOrHeader = await tokenProvider();
 
         // Normalize the path
         const normalizedPath = path.startsWith("/") ? path : `/${path}`;
         const encodedPath = encodeURIComponent(normalizedPath);
 
         // Build the URL for the wiki page API with version descriptor
-        const baseUrl = connection.serverUrl;
+        const baseUrl = normalizeServerUrl(connection.serverUrl);
         const projectParam = project || "";
         const url = `${baseUrl}/${projectParam}/_apis/wiki/wikis/${wikiIdentifier}/pages?path=${encodedPath}&versionDescriptor.versionType=branch&versionDescriptor.version=${encodeURIComponent(branch)}&api-version=7.1`;
 
@@ -309,7 +309,7 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
           const createResponse = await fetch(url, {
             method: "PUT",
             headers: {
-              "Authorization": `Bearer ${accessToken}`,
+              "Authorization": toAuthorizationHeader(tokenOrHeader),
               "Content-Type": "application/json",
               "User-Agent": userAgentProvider(),
             },
@@ -338,7 +338,7 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
               const getResponse = await fetch(url, {
                 method: "GET",
                 headers: {
-                  "Authorization": `Bearer ${accessToken}`,
+                  "Authorization": toAuthorizationHeader(tokenOrHeader),
                   "User-Agent": userAgentProvider(),
                 },
               });
@@ -360,7 +360,7 @@ function configureWikiTools(server: McpServer, tokenProvider: () => Promise<stri
             const updateResponse = await fetch(url, {
               method: "PUT",
               headers: {
-                "Authorization": `Bearer ${accessToken}`,
+                "Authorization": toAuthorizationHeader(tokenOrHeader),
                 "Content-Type": "application/json",
                 "User-Agent": userAgentProvider(),
                 "If-Match": currentEtag,

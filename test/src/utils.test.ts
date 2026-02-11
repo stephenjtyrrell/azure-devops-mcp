@@ -2,7 +2,18 @@
 // Licensed under the MIT License.
 
 import { AlertType, AlertValidityStatus, Confidence, Severity, State } from "azure-devops-node-api/interfaces/AlertInterfaces";
-import { createEnumMapping, encodeFormattedValue, getEnumKeys, mapStringArrayToEnum, mapStringToEnum, safeEnumConvert } from "../../src/utils";
+import {
+  createEnumMapping,
+  encodeFormattedValue,
+  extractOrganizationFromServerUrl,
+  getEnumKeys,
+  isHostedAzureDevOpsUrl,
+  mapStringArrayToEnum,
+  mapStringToEnum,
+  normalizeServerUrl,
+  safeEnumConvert,
+  toAuthorizationHeader,
+} from "../../src/utils";
 
 describe("utils", () => {
   describe("createEnumMapping", () => {
@@ -428,6 +439,33 @@ describe("utils", () => {
       expect(safeEnumConvert(mockEnum, "A")).toBe(0);
       expect(safeEnumConvert(mockEnum, "B")).toBe(1);
       expect(safeEnumConvert(mockEnum, "0")).toBeUndefined(); // Numeric strings aren't valid keys
+    });
+  });
+
+  describe("Azure DevOps URL/auth helpers", () => {
+    it("formats bare tokens as bearer headers", () => {
+      expect(toAuthorizationHeader("abc123")).toBe("Bearer abc123");
+    });
+
+    it("preserves existing auth headers", () => {
+      expect(toAuthorizationHeader("Bearer token1")).toBe("Bearer token1");
+      expect(toAuthorizationHeader("Basic dGVzdDp0ZXN0")).toBe("Basic dGVzdDp0ZXN0");
+    });
+
+    it("normalizes trailing slashes in server URL", () => {
+      expect(normalizeServerUrl("https://dev.azure.com/contoso/")).toBe("https://dev.azure.com/contoso");
+    });
+
+    it("detects hosted Azure DevOps URLs", () => {
+      expect(isHostedAzureDevOpsUrl("https://dev.azure.com/contoso")).toBe(true);
+      expect(isHostedAzureDevOpsUrl("https://contoso.visualstudio.com")).toBe(true);
+      expect(isHostedAzureDevOpsUrl("https://ado.contoso.local/tfs/DefaultCollection")).toBe(false);
+    });
+
+    it("extracts organization names from hosted URLs", () => {
+      expect(extractOrganizationFromServerUrl("https://dev.azure.com/contoso")).toBe("contoso");
+      expect(extractOrganizationFromServerUrl("https://contoso.visualstudio.com")).toBe("contoso");
+      expect(extractOrganizationFromServerUrl("https://ado.contoso.local/tfs/DefaultCollection")).toBeUndefined();
     });
   });
 });

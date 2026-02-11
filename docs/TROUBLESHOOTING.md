@@ -76,18 +76,27 @@ Example
 
 ### Token Authentication via Environment Variables
 
-For automated scenarios or when you want to use a token stored in an environment variable, you can use the `envvar` authentication type:
+For automated scenarios or when you want to use local credentials:
 
-1. **Set your token in the ADO_MCP_AUTH_TOKEN environment variable:**
+1. **Set your token in the `ADO_MCP_AUTH_TOKEN` environment variable:**
 
    ```bash
    export ADO_MCP_AUTH_TOKEN="your-azure-devops-token"
    ```
 
-2. **Use the envvar authentication type:**
+2. **Use one of these authentication types:**
 
    ```bash
    npx @azure-devops/mcp myorg --authentication envvar
+   npx @azure-devops/mcp myorg --authentication pat
+   ```
+
+   For `basic` auth:
+
+   ```bash
+   export ADO_MCP_USERNAME="your-username"
+   export ADO_MCP_PASSWORD="your-password"
+   npx @azure-devops/mcp myorg --authentication basic
    ```
 
 3. **For MCP configuration files, update your `.vscode/mcp.json`:**
@@ -109,6 +118,12 @@ For automated scenarios or when you want to use a token stored in an environment
      }
    }
    ```
+
+For Azure DevOps Server (on-prem), provide `--server-url` instead of organization name:
+
+```bash
+npx @azure-devops/mcp --server-url https://ado.contoso.local/tfs/DefaultCollection --authentication pat
+```
 
 ### GitHub Codespaces
 

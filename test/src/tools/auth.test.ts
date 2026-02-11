@@ -162,6 +162,24 @@ describe("auth functions", () => {
         expect.any(Object)
       );
     });
+
+    it("should return on-prem specific message when identities endpoint is unavailable", async () => {
+      mockConnection = {
+        serverUrl: "https://ado.contoso.local/tfs/DefaultCollection",
+      } as WebApi;
+      connectionProvider = jest.fn().mockResolvedValue(mockConnection);
+      (tokenProvider as jest.Mock).mockResolvedValue("Basic dGVzdDp0ZXN0");
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: jest.fn().mockResolvedValue("Not Found"),
+      });
+
+      await expect(searchIdentities("john.doe@example.com", tokenProvider, connectionProvider, userAgentProvider)).rejects.toThrow(
+        "Identity lookup endpoint is not available on this Azure DevOps Server instance. Provide identity IDs directly."
+      );
+    });
   });
 
   describe("getUserIdFromEmail", () => {
@@ -318,6 +336,14 @@ describe("auth functions", () => {
       expect(global.fetch).toHaveBeenCalledWith("https://vssps.dev.azure.com/test-org/_apis/identities?api-version=7.2-preview.1&searchFilter=General&filterValue=john.doe", expect.any(Object));
 
       expect(result).toBe("user1-id");
+    });
+
+    it("should return GUID inputs as-is without calling identity search", async () => {
+      const userId = "564e8204-a90b-4432-883b-d4363c6125ca";
+      const result = await getUserIdFromEmail(userId, tokenProvider, connectionProvider, userAgentProvider);
+
+      expect(result).toBe(userId);
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

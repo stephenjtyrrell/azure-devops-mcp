@@ -513,12 +513,19 @@ function configureRepoTools(server: McpServer, tokenProvider: () => Promise<stri
       top: z.number().default(100).describe("The maximum number of pull requests to return."),
       skip: z.number().default(0).describe("The number of pull requests to skip."),
       created_by_me: z.boolean().default(false).describe("Filter pull requests created by the current user."),
-      created_by_user: z.string().optional().describe("Filter pull requests created by a specific user (provide email or unique name). Takes precedence over created_by_me if both are provided."),
+      created_by_user: z
+        .string()
+        .optional()
+        .describe(
+          "Filter pull requests created by a specific user (email, unique name, or identity ID). Takes precedence over created_by_me if both are provided. On on-prem servers, prefer identity ID."
+        ),
       i_am_reviewer: z.boolean().default(false).describe("Filter pull requests where the current user is a reviewer."),
       user_is_reviewer: z
         .string()
         .optional()
-        .describe("Filter pull requests where a specific user is a reviewer (provide email or unique name). Takes precedence over i_am_reviewer if both are provided."),
+        .describe(
+          "Filter pull requests where a specific user is a reviewer (email, unique name, or identity ID). Takes precedence over i_am_reviewer if both are provided. On on-prem servers, prefer identity ID."
+        ),
       status: z
         .enum(getEnumKeys(PullRequestStatus) as [string, ...string[]])
         .default("Active")
@@ -576,7 +583,7 @@ function configureRepoTools(server: McpServer, tokenProvider: () => Promise<stri
               content: [
                 {
                   type: "text",
-                  text: `Error finding user with email ${created_by_user}: ${error instanceof Error ? error.message : String(error)}`,
+                  text: `Error finding user '${created_by_user}': ${error instanceof Error ? error.message : String(error)}`,
                 },
               ],
               isError: true,
@@ -597,7 +604,7 @@ function configureRepoTools(server: McpServer, tokenProvider: () => Promise<stri
               content: [
                 {
                   type: "text",
-                  text: `Error finding reviewer with email ${user_is_reviewer}: ${error instanceof Error ? error.message : String(error)}`,
+                  text: `Error finding reviewer '${user_is_reviewer}': ${error instanceof Error ? error.message : String(error)}`,
                 },
               ],
               isError: true,

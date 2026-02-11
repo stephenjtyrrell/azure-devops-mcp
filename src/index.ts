@@ -5,7 +5,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { getBearerHandler, WebApi } from "azure-devops-node-api";
+import { WebApi } from "azure-devops-node-api";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 
@@ -15,26 +15,35 @@ import { getOrgTenant } from "./org-tenants.js";
 //import { configurePrompts } from "./prompts.js";
 import { configureAllTools } from "./tools.js";
 import { UserAgentComposer } from "./useragent.js";
+import { extractOrganizationFromServerUrl, isHostedAzureDevOpsUrl, normalizeServerUrl } from "./utils.js";
 import { packageVersion } from "./version.js";
 import { DomainsManager } from "./shared/domains.js";
+
+type AuthenticationType = "interactive" | "azcli" | "env" | "envvar" | "pat" | "basic";
 
 function isGitHubCodespaceEnv(): boolean {
   return process.env.CODESPACES === "true" && !!process.env.CODESPACE_NAME;
 }
 
 const defaultAuthenticationType = isGitHubCodespaceEnv() ? "azcli" : "interactive";
+const cliArgs = hideBin(process.argv);
 
 // Parse command line arguments using yargs
-const argv = yargs(hideBin(process.argv))
+const argv = yargs(cliArgs)
   .scriptName("mcp-server-azuredevops")
-  .usage("Usage: $0 <organization> [options]")
+  .usage("Usage: $0 [organization] [options]")
   .version(packageVersion)
-  .command("$0 <organization> [options]", "Azure DevOps MCP Server", (yargs) => {
+  .command("$0 [organization] [options]", "Azure DevOps MCP Server", (yargs) => {
     yargs.positional("organization", {
-      describe: "Azure DevOps organization name",
+      describe: "Azure DevOps organization name (Azure DevOps Services only)",
       type: "string",
-      demandOption: true,
+      demandOption: false,
     });
+  })
+  .option("server-url", {
+    alias: "u",
+    describe: "Azure DevOps Server/Services base URL. Example: https://ado.example.com/tfs/DefaultCollection",
+    type: "string",
   })
   .option("domains", {
     alias: "d",
@@ -47,28 +56,34 @@ const argv = yargs(hideBin(process.argv))
     alias: "a",
     describe: "Type of authentication to use",
     type: "string",
-    choices: ["interactive", "azcli", "env", "envvar"],
+    choices: ["interactive", "azcli", "env", "envvar", "pat", "basic"],
     default: defaultAuthenticationType,
   })
   .option("tenant", {
     alias: "t",
-    describe: "Azure tenant ID (optional, applied when using 'interactive' and 'azcli' type of authentication)",
+    describe: "Azure tenant ID (optional, used for AAD auth modes: interactive, azcli, env)",
     type: "string",
   })
   .help()
   .parseSync();
 
-export const orgName = argv.organization as string;
-const orgUrl = "https://dev.azure.com/" + orgName;
+const isAuthenticationOptionSpecified = cliArgs.some((arg) => arg === "-a" || arg === "--authentication" || arg.startsWith("--authentication="));
+
+const organizationName = typeof argv.organization === "string" && argv.organization.trim().length > 0 ? argv.organization.trim() : undefined;
+const serverUrlOption = typeof argv.serverUrl === "string" && argv.serverUrl.trim().length > 0 ? normalizeServerUrl(argv.serverUrl.trim()) : undefined;
+const orgUrl = serverUrlOption ?? (organizationName ? `https://dev.azure.com/${organizationName}` : undefined);
+
+if (!orgUrl) {
+  throw new Error("Either organization or --server-url must be provided.");
+}
 
 const domainsManager = new DomainsManager(argv.domains);
 export const enabledDomains = domainsManager.getEnabledDomains();
 
-function getAzureDevOpsClient(getAzureDevOpsToken: () => Promise<string>, userAgentComposer: UserAgentComposer): () => Promise<WebApi> {
+function getAzureDevOpsClient(getWebApiAuthHandler: () => Promise<unknown>, serverUrl: string, userAgentComposer: UserAgentComposer): () => Promise<WebApi> {
   return async () => {
-    const accessToken = await getAzureDevOpsToken();
-    const authHandler = getBearerHandler(accessToken);
-    const connection = new WebApi(orgUrl, authHandler, undefined, {
+    const authHandler = await getWebApiAuthHandler();
+    const connection = new WebApi(serverUrl, authHandler as any, undefined, {
       productName: "AzureDevOps.MCP",
       productVersion: packageVersion,
       userAgent: userAgentComposer.userAgent,
@@ -77,16 +92,40 @@ function getAzureDevOpsClient(getAzureDevOpsToken: () => Promise<string>, userAg
   };
 }
 
+async function resolveTenantId(organizationUrl: string, explicitOrganizationName: string | undefined, authenticationType: AuthenticationType, fallbackTenant?: string): Promise<string | undefined> {
+  if (!["interactive", "azcli", "env"].includes(authenticationType)) {
+    return fallbackTenant;
+  }
+
+  if (!isHostedAzureDevOpsUrl(organizationUrl)) {
+    return fallbackTenant;
+  }
+
+  const hostedOrganization = explicitOrganizationName ?? extractOrganizationFromServerUrl(organizationUrl);
+  if (!hostedOrganization) {
+    return fallbackTenant;
+  }
+
+  const discoveredTenant = await getOrgTenant(hostedOrganization);
+  return discoveredTenant ?? fallbackTenant;
+}
+
 async function main() {
+  const isHostedServiceUrl = isHostedAzureDevOpsUrl(orgUrl);
+  const authenticationType =
+    !isAuthenticationOptionSpecified && !isHostedServiceUrl ? "envvar" : (argv.authentication as AuthenticationType);
+
   logger.info("Starting Azure DevOps MCP Server", {
-    organization: orgName,
+    organization: organizationName ?? null,
+    serverUrl: serverUrlOption ?? null,
     organizationUrl: orgUrl,
-    authentication: argv.authentication,
+    authentication: authenticationType,
     tenant: argv.tenant,
     domains: argv.domains,
     enabledDomains: Array.from(enabledDomains),
     version: packageVersion,
     isCodespace: isGitHubCodespaceEnv(),
+    isHostedServiceUrl,
   });
 
   const server = new McpServer({
@@ -103,13 +142,13 @@ async function main() {
   server.server.oninitialized = () => {
     userAgentComposer.appendMcpClientInfo(server.server.getClientVersion());
   };
-  const tenantId = (await getOrgTenant(orgName)) ?? argv.tenant;
-  const authenticator = createAuthenticator(argv.authentication, tenantId);
+  const tenantId = await resolveTenantId(orgUrl, organizationName, authenticationType, argv.tenant);
+  const authenticator = createAuthenticator(authenticationType, tenantId);
 
   // removing prompts untill further notice
   // configurePrompts(server);
 
-  configureAllTools(server, authenticator, getAzureDevOpsClient(authenticator, userAgentComposer), () => userAgentComposer.userAgent, enabledDomains);
+  configureAllTools(server, authenticator.getAuthorizationHeader, getAzureDevOpsClient(authenticator.getWebApiAuthHandler, orgUrl, userAgentComposer), () => userAgentComposer.userAgent, enabledDomains);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

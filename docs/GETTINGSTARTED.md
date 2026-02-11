@@ -121,6 +121,38 @@ For automated scenarios or when you want to use a token stored in an environment
 
 This approach is particularly useful for CI/pipeline scenarios or when you want to avoid interactive authentication and use another credential source.
 
+##### Using Azure DevOps Server (On-Premises)
+
+For Azure DevOps Server, pass a full server URL and use local auth (`pat`, `basic`, or `envvar`):
+
+```json
+{
+  "servers": {
+    "ado_onprem": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@azure-devops/mcp",
+        "--server-url",
+        "https://ado.contoso.local/tfs/DefaultCollection",
+        "--authentication",
+        "pat"
+      ],
+      "env": {
+        "ADO_MCP_AUTH_TOKEN": "your-pat"
+      }
+    }
+  }
+}
+```
+
+Auth modes:
+
+- `pat`: PAT in `ADO_MCP_AUTH_TOKEN`
+- `basic`: `ADO_MCP_USERNAME` + `ADO_MCP_PASSWORD`
+- `envvar`: auto-detect bearer token vs basic/PAT from `ADO_MCP_AUTH_TOKEN`
+
 #### 🛠️ Install from Source (Dev Mode)
 
 This installation method is recommended for advanced users and contributors who want immediate access to the latest updates from the main branch. It is ideal if you are developing new tools, enhancing existing features, or maintaining a custom fork.

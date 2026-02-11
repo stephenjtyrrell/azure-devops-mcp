@@ -5,6 +5,50 @@ export const apiVersion = "7.2-preview.1";
 export const batchApiVersion = "5.0";
 export const markdownCommentsApiVersion = "7.2-preview.4";
 
+/**
+ * Converts a token string into a valid Authorization header value.
+ * Backward compatible behavior: if no scheme is provided, defaults to Bearer.
+ */
+export function toAuthorizationHeader(tokenOrHeader: string): string {
+  const trimmed = tokenOrHeader.trim();
+  if (/^(Bearer|Basic)\s+/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `Bearer ${trimmed}`;
+}
+
+export function normalizeServerUrl(serverUrl: string): string {
+  return serverUrl.replace(/\/+$/, "");
+}
+
+export function isHostedAzureDevOpsUrl(serverUrl: string): boolean {
+  try {
+    const host = new URL(serverUrl).host.toLowerCase();
+    return host === "dev.azure.com" || host.endsWith(".visualstudio.com");
+  } catch {
+    return false;
+  }
+}
+
+export function extractOrganizationFromServerUrl(serverUrl: string): string | undefined {
+  try {
+    const url = new URL(serverUrl);
+    const host = url.host.toLowerCase();
+
+    if (host === "dev.azure.com") {
+      return url.pathname.split("/").filter(Boolean)[0];
+    }
+
+    if (host.endsWith(".visualstudio.com")) {
+      return host.split(".")[0];
+    }
+
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createEnumMapping<T extends Record<string, string | number>>(enumObject: T): Record<string, T[keyof T]> {
   const mapping: Record<string, T[keyof T]> = {};
   for (const [key, value] of Object.entries(enumObject)) {
